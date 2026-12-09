@@ -1,0 +1,493 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>RedHEN</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* RedHEN — red-and-black exploit host. Dark-first, single theme by design. */
+/* Layout: fullscreen canvas backdrop, centered HUD overlay, gate overlay on top */
+
+@import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap');
+
+:root {
+  --bg:       #000000;
+  --surface:  #0a0000;
+  --panel:    rgba(10,0,0,0.85);
+  --border:   #3a0000;
+  --red:      #cc0000;
+  --red-hot:  #ff1a1a;
+  --red-glow: #ff0000;
+  --red-dim:  #660000;
+  --fg:       #ff4444;
+  --fg-muted: #993333;
+  --fg-dark:  #550000;
+  --mono:     'Share Tech Mono', 'Courier New', monospace;
+  --hud:      'Orbitron', 'Share Tech Mono', monospace;
+  color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  width: 100%; height: 100%;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--mono);
+  overflow: hidden;
+  user-select: none;
+}
+
+/* ── scanlines ── */
+.scanlines {
+  position: fixed; inset: 0; z-index: 1; pointer-events: none;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0px, transparent 2px,
+    rgba(0,0,0,0.18) 2px, rgba(0,0,0,0.18) 4px
+  );
+}
+
+/* ── matrix canvas ── */
+#matrix {
+  position: fixed; inset: 0; z-index: 0;
+  display: block; width: 100%; height: 100%;
+}
+
+/* ── particles ── */
+#particles {
+  position: fixed; inset: 0; z-index: 2; pointer-events: none;
+}
+
+/* ── HUD corners ── */
+.hud-corner {
+  position: fixed; z-index: 10; pointer-events: none;
+  width: 60px; height: 60px;
+  opacity: 0.6;
+}
+.hud-corner svg { width: 100%; height: 100%; }
+.hud-corner.tl { top: 12px; left: 12px; }
+.hud-corner.tr { top: 12px; right: 12px; transform: scaleX(-1); }
+.hud-corner.bl { bottom: 12px; left: 12px; transform: scaleY(-1); }
+.hud-corner.br { bottom: 12px; right: 12px; transform: scale(-1,-1); }
+
+/* ── HUD strips ── */
+.hud-strip {
+  position: fixed; z-index: 10; pointer-events: none;
+  font-family: var(--mono); font-size: 10px; letter-spacing: 0.08em;
+  color: var(--red-dim); opacity: 0.7;
+  white-space: nowrap; overflow: hidden;
+}
+.hud-strip.top    { top: 6px; left: 80px; right: 80px; text-align: center; }
+.hud-strip.bottom { bottom: 6px; left: 80px; right: 80px; text-align: center; }
+.hud-strip.left   { left: 6px; top: 80px; bottom: 80px; writing-mode: vertical-rl; transform: rotate(180deg); text-align: center; }
+.hud-strip.right  { right: 6px; top: 80px; bottom: 80px; writing-mode: vertical-rl; text-align: center; }
+
+/* ── main content ── */
+.content {
+  position: fixed; inset: 0; z-index: 20;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  gap: 0;
+  padding: max(16px, env(safe-area-inset-left,0px));
+}
+
+.brand-eyebrow {
+  font-family: var(--mono);
+  font-size: clamp(9px, 1.5vw, 11px);
+  letter-spacing: 0.4em;
+  color: var(--red-dim);
+  text-transform: uppercase;
+  margin-bottom: 10px;
+  opacity: 0.8;
+}
+
+.brand-title {
+  font-family: var(--hud);
+  font-size: clamp(2.8rem, 10vw, 7rem);
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: var(--red-hot);
+  text-shadow:
+    0 0 20px var(--red-glow),
+    0 0 60px rgba(255,0,0,0.5),
+    0 0 120px rgba(200,0,0,0.3);
+  line-height: 1;
+  text-align: center;
+  animation: pulse-glow 3s ease-in-out infinite;
+}
+
+@keyframes pulse-glow {
+  0%, 100% { text-shadow: 0 0 20px var(--red-glow), 0 0 60px rgba(255,0,0,0.5), 0 0 120px rgba(200,0,0,0.3); }
+  50%       { text-shadow: 0 0 30px var(--red-glow), 0 0 80px rgba(255,0,0,0.7), 0 0 160px rgba(200,0,0,0.5); }
+}
+
+.brand-sub {
+  font-family: var(--mono);
+  font-size: clamp(9px, 1.8vw, 13px);
+  letter-spacing: 0.25em;
+  color: var(--fg-muted);
+  margin-top: 8px;
+  text-transform: uppercase;
+}
+
+.fw-badge {
+  margin-top: 24px;
+  border: 1px solid var(--border);
+  background: rgba(30,0,0,0.6);
+  padding: 6px 20px;
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  color: var(--fg-muted);
+  font-family: var(--mono);
+  backdrop-filter: blur(4px);
+  clip-path: polygon(8px 0%, 100% 0%, calc(100% - 8px) 100%, 0% 100%);
+}
+
+/* status bar */
+.status-row {
+  display: flex; gap: 24px; align-items: center;
+  margin-top: 20px;
+  font-size: 10px; letter-spacing: 0.15em;
+  color: var(--fg-dark);
+  font-family: var(--mono);
+}
+.status-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--red);
+  box-shadow: 0 0 6px var(--red);
+  display: inline-block; margin-right: 6px;
+  animation: blink 1.4s step-start infinite;
+}
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+
+/* credits */
+.credits {
+  margin-top: 32px;
+  display: flex; flex-direction: column; gap: 4px;
+  align-items: center;
+  font-size: 10px; letter-spacing: 0.12em;
+  color: var(--fg-dark);
+  font-family: var(--mono);
+}
+.credits-line { display: flex; align-items: center; gap: 8px; }
+.led {
+  width: 5px; height: 5px; border-radius: 50%;
+  background: var(--red);
+  box-shadow: 0 0 4px var(--red);
+  animation: blink 1.4s step-start infinite;
+}
+.led:nth-child(1) { animation-delay: 0s; }
+.led:nth-child(2) { animation-delay: 0.3s; }
+.led:nth-child(3) { animation-delay: 0.6s; }
+
+/* ── GATE OVERLAY ── */
+#pwOverlay {
+  position: fixed; inset: 0; z-index: 100;
+  background: #000;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  gap: 0;
+  transition: opacity 0.8s ease;
+}
+#pwOverlay.hidden { opacity: 0; pointer-events: none; }
+
+#gateCanvas {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+}
+
+.gate-content {
+  position: relative; z-index: 2;
+  display: flex; flex-direction: column;
+  align-items: center; gap: 16px;
+  padding: max(16px, env(safe-area-inset-left,0px));
+}
+
+.gate-logo {
+  font-family: var(--hud);
+  font-size: clamp(3rem, 12vw, 8rem);
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: var(--red-hot);
+  text-shadow: 0 0 30px var(--red-glow), 0 0 80px rgba(255,0,0,0.6);
+  animation: pulse-glow 2.5s ease-in-out infinite;
+  line-height: 1;
+}
+
+.gate-sub {
+  font-family: var(--mono);
+  font-size: clamp(9px, 2vw, 12px);
+  letter-spacing: 0.35em;
+  color: var(--fg-muted);
+  text-transform: uppercase;
+}
+
+.gate-bar {
+  width: min(320px, 80vw);
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--red), transparent);
+  margin: 8px 0;
+  animation: bar-flicker 3s ease-in-out infinite;
+}
+@keyframes bar-flicker {
+  0%,100% { opacity: 1; } 48% { opacity: 1; } 50% { opacity: 0.3; } 52% { opacity: 1; }
+}
+
+.gate-status {
+  font-size: 10px; letter-spacing: 0.25em;
+  color: var(--fg-dark); font-family: var(--mono);
+  text-transform: uppercase;
+}
+
+.gate-loading {
+  display: flex; gap: 6px; align-items: center; margin-top: 8px;
+}
+.gate-loading span {
+  width: 4px; height: 14px;
+  background: var(--red-dim);
+  animation: load-bar 1s ease-in-out infinite;
+}
+.gate-loading span:nth-child(1){animation-delay:0s}
+.gate-loading span:nth-child(2){animation-delay:0.1s}
+.gate-loading span:nth-child(3){animation-delay:0.2s}
+.gate-loading span:nth-child(4){animation-delay:0.3s}
+.gate-loading span:nth-child(5){animation-delay:0.4s}
+.gate-loading span:nth-child(6){animation-delay:0.5s}
+.gate-loading span:nth-child(7){animation-delay:0.6s}
+.gate-loading span:nth-child(8){animation-delay:0.7s}
+@keyframes load-bar {
+  0%,100%{background:var(--red-dim);transform:scaleY(0.4)}
+  50%{background:var(--red-hot);transform:scaleY(1);box-shadow:0 0 8px var(--red)}
+}
+</style>
+
+<!-- Gate overlay -->
+<div id="pwOverlay">
+  <canvas id="gateCanvas"></canvas>
+  <div class="gate-content">
+    <div class="gate-logo">RedHEN</div>
+    <div class="gate-sub">by RED</div>
+    <div class="gate-bar"></div>
+    <div class="gate-status">Initializing exploit chain...</div>
+    <div class="gate-loading">
+      <span></span><span></span><span></span><span></span>
+      <span></span><span></span><span></span><span></span>
+    </div>
+  </div>
+</div>
+
+<!-- Scanlines -->
+<div class="scanlines"></div>
+
+<!-- Matrix rain -->
+<canvas id="matrix"></canvas>
+
+<!-- Particles -->
+<canvas id="particles"></canvas>
+
+<!-- HUD corners -->
+<div class="hud-corner tl">
+  <svg viewBox="0 0 60 60" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path d="M2 58 L2 2 L58 2" stroke="#cc0000" stroke-width="2" stroke-linecap="square"/>
+    <path d="M2 20 L10 20" stroke="#cc0000" stroke-width="1.5"/>
+    <path d="M20 2 L20 10" stroke="#cc0000" stroke-width="1.5"/>
+    <rect x="2" y="2" width="4" height="4" fill="#cc0000"/>
+  </svg>
+</div>
+<div class="hud-corner tr">
+  <svg viewBox="0 0 60 60" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path d="M2 58 L2 2 L58 2" stroke="#cc0000" stroke-width="2" stroke-linecap="square"/>
+    <path d="M2 20 L10 20" stroke="#cc0000" stroke-width="1.5"/>
+    <path d="M20 2 L20 10" stroke="#cc0000" stroke-width="1.5"/>
+    <rect x="2" y="2" width="4" height="4" fill="#cc0000"/>
+  </svg>
+</div>
+<div class="hud-corner bl">
+  <svg viewBox="0 0 60 60" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path d="M2 58 L2 2 L58 2" stroke="#cc0000" stroke-width="2" stroke-linecap="square"/>
+    <path d="M2 20 L10 20" stroke="#cc0000" stroke-width="1.5"/>
+    <path d="M20 2 L20 10" stroke="#cc0000" stroke-width="1.5"/>
+    <rect x="2" y="2" width="4" height="4" fill="#cc0000"/>
+  </svg>
+</div>
+<div class="hud-corner br">
+  <svg viewBox="0 0 60 60" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path d="M2 58 L2 2 L58 2" stroke="#cc0000" stroke-width="2" stroke-linecap="square"/>
+    <path d="M2 20 L10 20" stroke="#cc0000" stroke-width="1.5"/>
+    <path d="M20 2 L20 10" stroke="#cc0000" stroke-width="1.5"/>
+    <rect x="2" y="2" width="4" height="4" fill="#cc0000"/>
+  </svg>
+</div>
+
+<!-- HUD strips -->
+<div class="hud-strip top">SYS::REDHEN // EXPLOIT HOST // FW 14.00 · 14.02 // STATUS: ARMED</div>
+<div class="hud-strip bottom">KERNEL EXPLOIT // JB CHAIN ACTIVE // BY RED // REDHEN v1.0</div>
+<div class="hud-strip left">R-E-D-H-E-N // JAILBREAK // PS4</div>
+<div class="hud-strip right">PS4 // JAILBREAK // R-E-D-H-E-N</div>
+
+<!-- Main content -->
+<div class="content">
+  <div class="brand-eyebrow">PlayStation 4 · Jailbreak Host</div>
+  <div class="brand-title">RedHEN</div>
+  <div class="brand-sub">by RED</div>
+  <div class="fw-badge">FW 14.00 · 14.02 &nbsp;|&nbsp; RedHEN v1.0</div>
+  <div class="status-row">
+    <span><span class="status-dot"></span>EXPLOIT ARMED</span>
+    <span><span class="status-dot" style="animation-delay:.7s"></span>CHAIN LOADED</span>
+    <span><span class="status-dot" style="animation-delay:.35s"></span>HOST ONLINE</span>
+  </div>
+  <div class="credits">
+    <div class="credits-line">
+      <span class="led"></span>
+      <span>developed by RED</span>
+      <span class="led"></span>
+    </div>
+    <div class="credits-line">
+      <span class="led"></span>
+      <span>exploit host · ps4 jailbreak</span>
+      <span class="led"></span>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── Gate matrix rain (red) ──────────────────────────────────────────────────
+(function() {
+  var c = document.getElementById('gateCanvas');
+  var ctx = c.getContext('2d');
+  var cols, drops;
+  var chars = 'アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン0123456789ABCDEF';
+
+  function resize() {
+    c.width = window.innerWidth;
+    c.height = window.innerHeight;
+    cols = Math.floor(c.width / 16);
+    drops = new Array(cols).fill(1).map(() => Math.random() * -50);
+  }
+
+  function draw() {
+    ctx.fillStyle = 'rgba(0,0,0,0.05)';
+    ctx.fillRect(0, 0, c.width, c.height);
+    var fs = 14;
+    for (var i = 0; i < drops.length; i++) {
+      var ch = chars[Math.floor(Math.random() * chars.length)];
+      var bright = Math.random() > 0.92;
+      ctx.fillStyle = bright ? '#ff4444' : '#660000';
+      ctx.font = fs + 'px "Share Tech Mono", monospace';
+      ctx.fillText(ch, i * 16, drops[i] * fs);
+      if (drops[i] * fs > c.height && Math.random() > 0.975) drops[i] = 0;
+      drops[i] += 0.5;
+    }
+  }
+
+  resize();
+  window.addEventListener('resize', resize);
+  setInterval(draw, 40);
+})();
+
+// ── Unlock (auto — no password) ───────────────────────────────────────────
+function unlock() {
+  var ov = document.getElementById('pwOverlay');
+  ov.classList.add('hidden');
+  setTimeout(function() { ov.style.display = 'none'; }, 900);
+
+  // load matrix.js then launch.js — identical to original logic
+  var s1 = document.createElement('script');
+  s1.src = 'matrix.js?v=phantom1404f';
+  s1.onload = function() {
+    var s2 = document.createElement('script');
+    s2.src = 'launch.js?v=phantom1404f';
+    document.body.appendChild(s2);
+  };
+  document.body.appendChild(s1);
+}
+
+// Auto-unlock on load, same as original
+window.addEventListener('load', function() {
+  setTimeout(unlock, 1800);
+});
+
+// ── Main matrix rain ───────────────────────────────────────────────────────
+(function() {
+  var c = document.getElementById('matrix');
+  var ctx = c.getContext('2d');
+  var cols, drops;
+  var chars = 'アイウエオカキクケコサシスセソタチツテトナニヌネノ0123456789ABCDEF><|/\\';
+
+  function resize() {
+    c.width = window.innerWidth;
+    c.height = window.innerHeight;
+    cols = Math.floor(c.width / 20);
+    drops = new Array(cols).fill(1).map(() => Math.random() * -80);
+  }
+
+  function draw() {
+    ctx.fillStyle = 'rgba(0,0,0,0.04)';
+    ctx.fillRect(0, 0, c.width, c.height);
+    var fs = 15;
+    for (var i = 0; i < drops.length; i++) {
+      var ch = chars[Math.floor(Math.random() * chars.length)];
+      var r = Math.random();
+      if (r > 0.97) ctx.fillStyle = '#ff4444';
+      else if (r > 0.85) ctx.fillStyle = '#990000';
+      else ctx.fillStyle = '#440000';
+      ctx.font = fs + 'px "Share Tech Mono", monospace';
+      ctx.fillText(ch, i * 20, drops[i] * fs);
+      if (drops[i] * fs > c.height && Math.random() > 0.975) drops[i] = 0;
+      drops[i] += 0.4;
+    }
+  }
+
+  resize();
+  window.addEventListener('resize', resize);
+  setInterval(draw, 50);
+})();
+
+// ── Particle system ────────────────────────────────────────────────────────
+(function() {
+  var c = document.getElementById('particles');
+  var ctx = c.getContext('2d');
+  var pts = [];
+
+  function resize() {
+    c.width = window.innerWidth;
+    c.height = window.innerHeight;
+  }
+
+  function spawn() {
+    pts.push({
+      x: Math.random() * c.width,
+      y: c.height + 4,
+      vx: (Math.random() - 0.5) * 0.6,
+      vy: -(Math.random() * 1.2 + 0.4),
+      life: 1,
+      size: Math.random() * 2 + 0.5,
+      r: Math.floor(Math.random() * 3)
+    });
+  }
+
+  var colors = ['#cc0000','#880000','#ff2222'];
+
+  function step() {
+    ctx.clearRect(0, 0, c.width, c.height);
+    if (Math.random() > 0.6) spawn();
+    for (var i = pts.length - 1; i >= 0; i--) {
+      var p = pts[i];
+      p.x += p.vx; p.y += p.vy;
+      p.life -= 0.004;
+      if (p.life <= 0 || p.y < -10) { pts.splice(i, 1); continue; }
+      ctx.globalAlpha = p.life * 0.7;
+      ctx.fillStyle = colors[p.r];
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    requestAnimationFrame(step);
+  }
+
+  resize();
+  window.addEventListener('resize', resize);
+  step();
+})();
+</script>
+
+</body></html>
